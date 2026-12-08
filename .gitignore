@@ -1,0 +1,23 @@
+# backend/ e frontend/ hanno il proprio .gitignore.
+bin/
+obj/
+.vs/
+*.user
+TestResults/
+node_modules/
+.next/
+.DS_Store
+*.log
+
+# Segreti: mai nel repository
+.env
+.env.local
+*.pem
+docker/secrets/*
+!docker/secrets/README.md
+!docker/secrets/generate-secrets.sh
+
+# Pacchetti di deploy e backup (contengono dati e token)
+/deploy/dist/
+/restore/
+/backup-export/

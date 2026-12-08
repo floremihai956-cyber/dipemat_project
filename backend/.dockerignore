@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+**/TestResults/
+Dipemat.Tests/
+.vs/
+*.user
+.env
+.env.*
+Dockerfile
+.dockerignore
+docker-compose.yml

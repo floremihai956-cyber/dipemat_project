@@ -1,0 +1,64 @@
+/*
+ * Design tokens — the ONLY file allowed to contain color literals.
+ * Source: Dipemat_Segreteria_Mockup_fase1.pdf (pages 2-6).
+ *
+ * DA CONFERMARE (proposals, not part of the approved palette):
+ *   - every value of the dark theme
+ *   - danger
+ *   - warning and warning-text
+ * Derived here to reach WCAG AA, also to be confirmed with the above:
+ *   text-muted, border, border-input, success-text.
+ *
+ * Pairs are verified by tests/unit/contrast.test.ts.
+ */
+:root {
+  color-scheme: light dark;
+
+  --bg: #ffffff;
+  --surface: #e8f4fa;
+  --card: #ffffff;
+  --primary: #5bb8e0;
+  --on-primary: #2e3a45;
+  --accent-strong: #1e5a8a;
+  --on-accent: #ffffff;
+  --text: #2e3a45;
+  --text-muted: #556574;
+  --border: #c9dce8;
+  --border-input: #6f8090;
+  --success: #4cc9a0; /* fill only: never white text on it */
+  --on-success: #2e3a45;
+  --success-text: #1f7a5c;
+  --danger: #c2413a; /* da confermare */
+  --warning: #b7791f; /* da confermare: borders and icons only */
+  --warning-text: #8a5a12; /* da confermare */
+  --header-bg: #5bb8e0;
+  --header-text: #2e3a45;
+
+  --token-radius-card: 14px;
+  --token-radius-control: 10px;
+}
+
+/* Dark theme: da confermare */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0e1e2b;
+    --surface: #15293a;
+    --card: #15293a;
+    --primary: #5bb8e0;
+    --on-primary: #0e1e2b;
+    --accent-strong: #5bb8e0;
+    --on-accent: #0e1e2b;
+    --text: #e8f4fa;
+    --text-muted: #a9bdcc;
+    --border: #26405a;
+    --border-input: #7d93a6;
+    --success: #4cc9a0;
+    --on-success: #0e1e2b;
+    --success-text: #4cc9a0;
+    --danger: #f08a82;
+    --warning: #e3b25a;
+    --warning-text: #e3b25a;
+    --header-bg: #15293a;
+    --header-text: #e8f4fa;
+  }
+}

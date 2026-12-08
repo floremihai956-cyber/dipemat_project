@@ -1,0 +1,58 @@
+@import "tailwindcss";
+@import "../styles/tokens.css";
+
+@theme inline {
+  /* remove every stock color: only token utilities exist */
+  --color-*: initial;
+
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-card: var(--card);
+  --color-primary: var(--primary);
+  --color-on-primary: var(--on-primary);
+  --color-accent-strong: var(--accent-strong);
+  --color-on-accent: var(--on-accent);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-border-input: var(--border-input);
+  --color-success: var(--success);
+  --color-on-success: var(--on-success);
+  --color-success-text: var(--success-text);
+  --color-danger: var(--danger);
+  --color-warning: var(--warning);
+  --color-warning-text: var(--warning-text);
+  --color-header-bg: var(--header-bg);
+  --color-header-text: var(--header-text);
+
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+
+  --radius-card: var(--token-radius-card);
+  --radius-control: var(--token-radius-control);
+}
+
+@layer base {
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-inter), system-ui, sans-serif;
+    font-size: 0.9375rem; /* 15px */
+    line-height: 1.5;
+  }
+
+  h1,
+  h2 {
+    font-weight: 700;
+  }
+
+  h3 {
+    font-weight: 600;
+  }
+
+  /* 3px celeste ring around a 2px accent-strong border */
+  :focus-visible {
+    box-shadow: 0 0 0 2px var(--accent-strong);
+    outline: 3px solid var(--primary);
+    outline-offset: 2px;
+  }
+}

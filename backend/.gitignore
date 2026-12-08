@@ -1,0 +1,10 @@
+bin/
+obj/
+TestResults/
+.vs/
+*.user
+
+# Local secrets
+.env
+.env.*
+!.env.example

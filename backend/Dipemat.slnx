@@ -1,0 +1,8 @@
+<Solution>
+  <Project Path="Dipemat.Api/Dipemat.Api.csproj" />
+  <Project Path="Dipemat.Core/Dipemat.Core.csproj" />
+  <Project Path="Dipemat.Domain/Dipemat.Domain.csproj" />
+  <Project Path="Dipemat.Infrastructure/Dipemat.Infrastructure.csproj" />
+  <Project Path="Dipemat.Tests/Dipemat.Tests.csproj" />
+  <Project Path="Dipemat.Worker/Dipemat.Worker.csproj" />
+</Solution>

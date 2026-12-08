@@ -1,0 +1,16 @@
+# File eseguiti o letti sul server Linux: sempre LF, anche con core.autocrlf=true e in "git archive".
+*.sh               text eol=lf
+*.yml              text eol=lf
+*.yaml             text eol=lf
+Dockerfile         text eol=lf
+Caddyfile          text eol=lf
+.env.example       text eol=lf
+deploy/*.md        text eol=lf
+deploy/*.example   text eol=lf
+docker/secrets/README.md  text eol=lf
+.githooks/*        text eol=lf
+
+# File binari: mai conversioni di fine riga.
+*.xlsx             binary
+*.docx             binary
+*.pdf              binary

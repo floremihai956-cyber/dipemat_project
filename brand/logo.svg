@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 232 64" width="232" height="64" role="img" aria-label="Dipemat Segreteria">
+  <!-- provvisorio – convertire in tracciati -->
+  <rect width="64" height="64" rx="14" fill="#1E5A8A"/>
+  <path fill="#FFFFFF" fill-rule="evenodd" d="M18 14h13c12 0 20 7 20 18s-8 18-20 18H18zm9 8v20h4c7 0 11-4 11-10s-4-10-11-10z"/>
+  <circle cx="51" cy="13" r="6" fill="#5BB8E0"/>
+  <g font-family="Inter, Helvetica, Arial, sans-serif">
+    <text x="78" y="34" font-size="30" font-weight="700" fill="#1E5A8A" textLength="116" lengthAdjust="spacingAndGlyphs">Dipemat</text>
+    <text x="79" y="54" font-size="13" font-weight="600" fill="#2E3A45" textLength="150" lengthAdjust="spacing">SEGRETERIA</text>
+  </g>
+</svg>

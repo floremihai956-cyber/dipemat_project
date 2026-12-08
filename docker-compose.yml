@@ -1,0 +1,304 @@
+# Dipemat Segreteria — compose di PRODUZIONE. Avvio: sh deploy/deploy.sh
+# Per lo sviluppo quotidiano resta backend/docker-compose.yml (solo PostgreSQL e Mailpit).
+# Ordine: db -> zitadel -> zitadel-login; db -> migrator (one-shot) -> api, worker -> web -> proxy.
+# Solo il proxy pubblica porte.
+name: dipemat
+
+# L'app .NET legge solo Database__ConnectionString: la password viene dal file segreto, non da .env.
+x-backend-entrypoint: &backend-entrypoint
+  - /bin/sh
+  - -c
+  - export Database__ConnectionString="Host=db;Port=5432;Database=dipemat;Username=dipemat;Password=$$(cat /run/secrets/db_password);GSS Encryption Mode=Disable" && exec "$$@"
+  - --
+
+services:
+  db:
+    image: pgvector/pgvector:${PGVECTOR_VERSION:?PGVECTOR_VERSION mancante in .env}
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: dipemat
+      POSTGRES_USER: dipemat
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password
+    secrets: [db_password]
+    volumes:
+      # PostgreSQL 18+: il volume va montato su /var/lib/postgresql (non più .../data).
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U dipemat -d dipemat"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    deploy:
+      resources:
+        limits:
+          memory: ${DB_MEMORY_LIMIT:-768m}
+
+  # Servizio di identità (OAuth2 / OpenID Connect): account, password, 2FA, blocco, sessioni e token.
+  # Primo avvio: crea database e utente "zitadel" nello stesso PostgreSQL, l'organizzazione, il primo
+  # amministratore e i token degli utenti macchina (docker/secrets/zitadel_steps.yaml).
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:${ZITADEL_VERSION:?ZITADEL_VERSION mancante in .env}
+    restart: unless-stopped
+    command:
+      - start-from-init
+      - --masterkeyFile=/run/secrets/zitadel_masterkey
+      - --config=/run/secrets/zitadel_config
+      - --steps=/run/secrets/zitadel_steps
+      # TLS terminato da Caddy: Zitadel parla HTTP (h2c) nella rete interna ma genera URL https.
+      - --tlsMode=external
+    environment:
+      ZITADEL_EXTERNALDOMAIN: auth.${DOMAIN}
+      ZITADEL_EXTERNALPORT: 443
+      ZITADEL_EXTERNALSECURE: "true"
+      # Anche per il comando "zitadel ready" dell'healthcheck, che non riceve --tlsMode.
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_HOST: db
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      ZITADEL_DATABASE_POSTGRES_ADMIN_EXISTINGDATABASE: dipemat
+      # Pagine di login di Zitadel (Login V2), servite dal container zitadel-login.
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "true"
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_BASEURI: https://auth.${DOMAIN}/ui/v2/login/
+      ZITADEL_OIDC_DEFAULTLOGINURLV2: https://auth.${DOMAIN}/ui/v2/login/login?authRequest=
+      ZITADEL_OIDC_DEFAULTLOGOUTURLV2: https://auth.${DOMAIN}/ui/v2/login/logout?post_logout_redirect=
+      # Regole di accesso (ANALISI.md, sezione 7). Valgono solo alla creazione dell'istanza.
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_ALLOWREGISTER: "false"
+      ZITADEL_DEFAULTINSTANCE_LOGINPOLICY_FORCEMFA: "true"
+      ZITADEL_DEFAULTINSTANCE_PASSWORDCOMPLEXITYPOLICY_MINLENGTH: 12
+      ZITADEL_DEFAULTINSTANCE_LOCKOUTPOLICY_MAXPASSWORDATTEMPTS: 5
+      ZITADEL_DEFAULTINSTANCE_LOCKOUTPOLICY_MAXOTPATTEMPTS: 5
+    secrets: [zitadel_masterkey, zitadel_config, zitadel_steps]
+    volumes:
+      - zitadel_bootstrap:/zitadel/bootstrap
+      - zitadel_login:/zitadel/login
+    depends_on:
+      db:
+        condition: service_healthy
+      zitadel-volume:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready", "--config=/run/secrets/zitadel_config"]
+      interval: 10s
+      timeout: 10s
+      start_period: 60s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          memory: ${ZITADEL_MEMORY_LIMIT:-768m}
+
+  # One-shot: i volumi dei token sono scrivibili da Zitadel (uid 1000) e non leggibili da altri.
+  zitadel-volume:
+    image: pgvector/pgvector:${PGVECTOR_VERSION}
+    entrypoint: ["/bin/sh", "-c", "chown 1000:1000 /zitadel/bootstrap /zitadel/login && chmod 700 /zitadel/bootstrap && chmod 750 /zitadel/login"]
+    volumes:
+      - zitadel_bootstrap:/zitadel/bootstrap
+      - zitadel_login:/zitadel/login
+    restart: "no"
+
+  zitadel-login:
+    image: ghcr.io/zitadel/zitadel-login:${ZITADEL_VERSION}
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      ZITADEL_API_URL: http://zitadel:8080
+      NEXT_PUBLIC_BASE_PATH: /ui/v2/login
+      ZITADEL_SERVICE_USER_TOKEN_FILE: /zitadel/login/login-client.pat
+      CUSTOM_REQUEST_HEADERS: Host:auth.${DOMAIN},X-Forwarded-Proto:https
+      ZITADEL_SESSION_COOKIE_SECRET: ${LOGIN_SESSION_COOKIE_SECRET:-}
+    volumes:
+      - zitadel_login:/zitadel/login:ro
+    depends_on:
+      zitadel:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/bin/sh", "-c", "node /app/healthcheck.mjs http://localhost:3000/ui/v2/login/healthy"]
+      interval: 10s
+      timeout: 30s
+      start_period: 20s
+      retries: 12
+    deploy:
+      resources:
+        limits:
+          memory: ${LOGIN_MEMORY_LIMIT:-384m}
+
+  # One-shot: migrazioni e tenant. Si ferma al primo errore e blocca l'avvio di api e worker.
+  migrator:
+    image: dipemat-backend:${APP_VERSION:?APP_VERSION mancante in .env}
+    build:
+      context: ./backend
+      args:
+        DOTNET_VERSION: ${DOTNET_VERSION}
+    entrypoint: *backend-entrypoint
+    command: ["/bin/sh", "-c", "dotnet api/Dipemat.Api.dll db migrate && dotnet api/Dipemat.Api.dll db seed"]
+    secrets: [db_password]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    image: dipemat-backend:${APP_VERSION}
+    restart: unless-stopped
+    entrypoint: *backend-entrypoint
+    command: ["dotnet", "api/Dipemat.Api.dll"]
+    secrets: [db_password]
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080 && printf 'GET /health/ready HTTP/1.0\\r\\nHost: localhost\\r\\n\\r\\n' >&3 && head -n 1 <&3 | grep -q ' 200 '"]
+      interval: 10s
+      timeout: 5s
+      start_period: 20s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: ${API_MEMORY_LIMIT:-512m}
+
+  worker:
+    image: dipemat-backend:${APP_VERSION}
+    restart: unless-stopped
+    entrypoint: *backend-entrypoint
+    command: ["dotnet", "worker/Dipemat.Worker.dll"]
+    secrets: [db_password]
+    depends_on:
+      migrator:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: ${WORKER_MEMORY_LIMIT:-384m}
+
+  web:
+    image: dipemat-web:${APP_VERSION}
+    build:
+      context: ./frontend
+      args:
+        NODE_VERSION: ${NODE_VERSION}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 6
+    deploy:
+      resources:
+        limits:
+          memory: ${WEB_MEMORY_LIMIT:-384m}
+
+  proxy:
+    image: caddy:${CADDY_VERSION:?CADDY_VERSION mancante in .env}
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?DOMAIN mancante in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+      zitadel-login:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: ${PROXY_MEMORY_LIMIT:-128m}
+
+  # Backup manuale o da cron: docker compose -f docker-compose.yml --profile ops run --rm backup
+  # I segreti di docker/secrets/ non sono nel backup: vanno conservati a parte.
+  backup:
+    image: pgvector/pgvector:${PGVECTOR_VERSION}
+    profiles: [ops]
+    secrets: [db_password]
+    volumes:
+      - backups:/backups
+      - zitadel_bootstrap:/volumes/zitadel_bootstrap:ro
+      - zitadel_login:/volumes/zitadel_login:ro
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        stamp=$$(date -u +%Y%m%d-%H%M%S)
+        export PGHOST=db PGUSER=dipemat PGPASSWORD=$$(cat /run/secrets/db_password)
+        pg_dump -d dipemat -Fc -f /backups/dipemat-$$stamp.dump
+        pg_dump -d zitadel -Fc -f /backups/zitadel-$$stamp.dump
+        tar -czpf /backups/identity-$$stamp.tar.gz --numeric-owner -C /volumes zitadel_bootstrap zitadel_login
+        chmod 600 /backups/*-$$stamp.*
+        echo "Backup completato: $$stamp (dipemat, zitadel, identity)"
+
+  # Ripristino su un'installazione pulita, con il solo db avviato e prima del primo avvio di Zitadel.
+  # RESTORE_DIR = cartella dell'host con i file; BACKUP_STAMP = istante del backup.
+  restore:
+    image: pgvector/pgvector:${PGVECTOR_VERSION}
+    profiles: [ops]
+    secrets: [db_password, zitadel_db_password]
+    environment:
+      BACKUP_STAMP: ${BACKUP_STAMP:-}
+    volumes:
+      - ${RESTORE_DIR:-./restore}:/restore:ro
+      - zitadel_bootstrap:/volumes/zitadel_bootstrap
+      - zitadel_login:/volumes/zitadel_login
+    depends_on:
+      db:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        s=$${BACKUP_STAMP:?Indica BACKUP_STAMP, per esempio 20261208-020000}
+        for f in dipemat-$$s.dump zitadel-$$s.dump identity-$$s.tar.gz; do
+          [ -f /restore/$$f ] || { echo "Manca /restore/$$f: controlla RESTORE_DIR e BACKUP_STAMP."; exit 1; }
+        done
+        export PGHOST=db PGUSER=dipemat PGPASSWORD=$$(cat /run/secrets/db_password)
+        if [ -n "$$(psql -d postgres -tAc "select 1 from pg_database where datname = 'zitadel'")" ] \
+          || [ -n "$$(psql -d dipemat -tAc "select 1 from pg_tables where schemaname = 'public' limit 1")" ]; then
+          echo "Il database contiene già dati: il ripristino si fa solo su un'installazione pulita."
+          exit 1
+        fi
+        psql -d postgres -v ON_ERROR_STOP=1 -v pw="$$(cat /run/secrets/zitadel_db_password)" <<'SQL'
+        CREATE ROLE zitadel LOGIN PASSWORD :'pw';
+        CREATE DATABASE zitadel OWNER zitadel;
+        SQL
+        pg_restore -d zitadel --exit-on-error /restore/zitadel-$$s.dump
+        pg_restore -d dipemat --clean --if-exists --exit-on-error /restore/dipemat-$$s.dump
+        tar -xzpf /restore/identity-$$s.tar.gz --numeric-owner -C /volumes
+        echo "Ripristino completato: $$s. Avvia lo stack con: sh deploy/deploy.sh"
+
+secrets:
+  db_password:
+    file: ./docker/secrets/db_password.txt
+  zitadel_masterkey:
+    file: ./docker/secrets/zitadel_masterkey.txt
+  zitadel_db_password:
+    file: ./docker/secrets/zitadel_db_password.txt
+  zitadel_config:
+    file: ./docker/secrets/zitadel_config.yaml
+  zitadel_steps:
+    file: ./docker/secrets/zitadel_steps.yaml
+
+volumes:
+  pgdata:
+  backups:
+  caddy_data:
+  caddy_config:
+  zitadel_bootstrap:
+  zitadel_login:

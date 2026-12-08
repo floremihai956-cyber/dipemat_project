@@ -1,0 +1,27 @@
+#!/bin/sh
+# Push di main -> aggiorna anche il server con lo stesso commit (deploy/push-deploy.sh).
+# Attivazione, una volta per clone:   git config core.hooksPath .githooks
+# Server, una volta per clone:        git config dipemat.deployServer ubuntu@<ip>   (senza, il push non fa deploy)
+# Push senza deploy:                  SKIP_DEPLOY=1 git push    (oppure git push --no-verify)
+# Se il deploy fallisce il push viene annullato: correggere e ripetere, o usare SKIP_DEPLOY=1.
+set -eu
+
+[ "${SKIP_DEPLOY:-}" = "1" ] && exit 0
+
+# Riga su stdin per ogni ref: <ref locale> <sha locale> <ref remoto> <sha remoto>
+sha=""
+while read -r _lref lsha rref _rsha; do
+  case "$lsha" in *[!0]*) ;; *) continue ;; esac   # cancellazione del branch: niente deploy
+  [ "$rref" = "refs/heads/main" ] && sha=$lsha
+done
+[ -n "$sha" ] || exit 0
+
+if [ -z "${DIPEMAT_SERVER:-$(git config --get dipemat.deployServer || true)}" ]; then
+  echo "Nessun server configurato (git config dipemat.deployServer): push senza deploy."
+  exit 0
+fi
+
+echo "Push di main: aggiorno il server con $(git rev-parse --short "$sha") (SKIP_DEPLOY=1 per saltare)"
+# stdin dell'hook è l'elenco dei ref: per eventuali password di ssh e sudo serve il terminale.
+if (exec < /dev/tty) 2>/dev/null; then exec < /dev/tty; else exec < /dev/null; fi
+sh deploy/push-deploy.sh "$sha"
