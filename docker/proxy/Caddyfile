@@ -1,4 +1,17 @@
-# Dipemat Segreteria — reverse proxy: HTTPS automatico per l'applicazione e per il servizio di identità.
+# Dipemat Segreteria — reverse proxy per l'applicazione e per il servizio di identità.
+#
+# Due modalità, scelte dal .env (deploy/env.production.example):
+#   - diretta (predefinita): SITE_SCHEME=https, Caddy su 80/443 e certificati Let's Encrypt automatici;
+#   - dietro un altro proxy: SITE_SCHEME=http, Caddy solo in HTTP su una porta locale. HTTPS e certificati
+#     li gestisce il proxy che tiene già 80/443 sul server (deploy/README.md, "Dietro un altro proxy").
+{
+	servers {
+		# Solo dietro un altro proxy (TRUSTED_PROXIES=private_ranges): tiene X-Forwarded-For e
+		# X-Forwarded-Proto di quel proxy. Nella modalità diretta non si fida di nessuno.
+		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+	}
+}
+
 (security_headers) {
 	header {
 		Strict-Transport-Security "max-age=31536000; includeSubDomains"
@@ -9,7 +22,7 @@
 }
 
 # Portale (Next.js) e API, stesso dominio (ANALISI.md, sezione 9).
-{$DOMAIN} {
+{$SITE_SCHEME:https}://{$DOMAIN} {
 	encode zstd gzip
 	import security_headers
 
@@ -23,7 +36,7 @@
 }
 
 # Zitadel: pagine di login (/ui/v2/login) e OIDC, console, API di gestione.
-auth.{$DOMAIN} {
+{$SITE_SCHEME:https}://auth.{$DOMAIN} {
 	import security_headers
 
 	redir / /ui/v2/login/

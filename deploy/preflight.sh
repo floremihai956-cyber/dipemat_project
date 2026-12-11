@@ -56,11 +56,40 @@ fi
 if docker compose -f docker-compose.yml config --images 2>/dev/null | grep -q ':latest$'; then
   fail "un'immagine usa il tag latest"
 fi
+envval() { [ -f .env ] && sed -n "s/^$1=//p" .env | tail -n 1; }
+scheme=$(envval SITE_SCHEME); scheme=${scheme:-https}
+http_pub=$(envval PROXY_HTTP_PUBLISH); http_pub=${http_pub:-80}
+https_pub=$(envval PROXY_HTTPS_PUBLISH); https_pub=${https_pub:-443}
+http_port=${http_pub##*:}; https_port=${https_pub##*:}
 published=$(docker compose -f docker-compose.yml config 2>/dev/null | grep -E '^\s+published: ' | sed 's/.*published: "\{0,1\}\([0-9]*\).*/\1/' | sort -u | tr '\n' ' ')
-if [ "$published" = "443 80 " ]; then ok "porte pubblicate: 80 443 (solo il proxy)"; else fail "porte pubblicate inattese: $published"; fi
+expected=$(printf '%s\n%s\n' "$http_port" "$https_port" | sort -u | tr '\n' ' ')
+if [ "$published" = "$expected" ]; then ok "porte pubblicate: $expected(solo il proxy)"; else fail "porte pubblicate inattese: $published(attese: $expected)"; fi
 
-echo "== Porte 80 e 443 libere sull'host"
-for p in 80 443; do
+case "$scheme" in
+  https)
+    echo "== Modalità proxy: diretta (Caddy su 80/443, certificati Let's Encrypt)"
+    if [ "$http_port" = 80 ] && [ "$https_port" = 443 ] && [ "$http_pub" = 80 ] && [ "$https_pub" = 443 ]; then ok "Caddy pubblicato su 80 e 443"
+    else fail "con SITE_SCHEME=https Caddy deve stare su 80 e 443 (Let's Encrypt verifica solo lì): togliere PROXY_HTTP_PUBLISH/PROXY_HTTPS_PUBLISH o usare SITE_SCHEME=http dietro un altro proxy"; fi ;;
+  http)
+    echo "== Modalità proxy: dietro un altro proxy (HTTP su $http_pub)"
+    # Docker scavalca il firewall: una porta pubblicata su tutte le interfacce sarebbe raggiungibile in chiaro da Internet.
+    # Ammessi solo indirizzi locali o privati: 127.0.0.1 (proxy installato sul server) o il gateway di una rete
+    # Docker (proxy in un container, es. 172.18.0.1).
+    for pub in "$http_pub" "$https_pub"; do
+      case "$pub" in
+        127.*:*|10.*:*|192.168.*:*|172.1[6-9].*:*|172.2[0-9].*:*|172.3[01].*:*) ok "$pub solo locale" ;;
+        *) fail "$pub deve essere legato a un indirizzo locale (es. 127.0.0.1:81 o 172.18.0.1:81), altrimenti Dipemat è raggiungibile da Internet in HTTP" ;;
+      esac
+    done
+    [ "$(envval TRUSTED_PROXIES)" = private_ranges ] && ok "TRUSTED_PROXIES=private_ranges" || warn "TRUSTED_PROXIES non è private_ranges: Caddy ignorerà X-Forwarded-For/Proto dell'altro proxy"
+    for p in 80 443; do
+      if ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then ok "porta $p tenuta dall'altro proxy"; else warn "nessuno ascolta sulla porta $p: l'altro proxy è attivo?"; fi
+    done ;;
+  *) fail "SITE_SCHEME deve essere https o http (è '$scheme')" ;;
+esac
+
+echo "== Porte del proxy di Dipemat libere sull'host ($http_port, $https_port)"
+for p in $http_port $https_port; do
   if ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then
     if docker compose -f docker-compose.yml ps proxy 2>/dev/null | grep -q Up; then ok "porta $p usata dal proxy di Dipemat"; else fail "porta $p già occupata da un altro programma"; fi
   else ok "porta $p libera"; fi

@@ -200,10 +200,13 @@ services:
     restart: unless-stopped
     environment:
       DOMAIN: ${DOMAIN:?DOMAIN mancante in .env}
+      SITE_SCHEME: ${SITE_SCHEME:-https}
+      TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
+    # Predefinite 80/443. Dietro un altro proxy: porte locali scelte nel .env (es. 127.0.0.1:81).
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${PROXY_HTTP_PUBLISH:-80}:80"
+      - "${PROXY_HTTPS_PUBLISH:-443}:443"
+      - "${PROXY_HTTPS_PUBLISH:-443}:443/udp"
     volumes:
       - ./docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data

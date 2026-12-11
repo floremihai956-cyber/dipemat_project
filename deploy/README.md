@@ -37,7 +37,44 @@ sh deploy/setup-sync.sh <utente>@<server>
 
 - Server Ubuntu o Debian, **almeno 4 GB di RAM** (stima, da misurare) e 20 GB di disco, in UE.
 - Due record DNS verso il server: `<dominio>` e `auth.<dominio>`. Il dominio va deciso prima: entra nella configurazione di Zitadel al primo avvio.
-- Porte 80 e 443 raggiungibili (certificati Let's Encrypt).
+- Porte 80 e 443 raggiungibili (certificati Let's Encrypt), libere oppure tenute da un altro proxy (sezione seguente).
+
+## Dietro un altro proxy
+
+Se sul server un altro progetto tiene già 80 e 443, Dipemat non le usa. Nel `.env` si tolgono i commenti al blocco "Proxy" (`SITE_SCHEME=http`, `TRUSTED_PROXIES=private_ranges`, `PROXY_HTTP_PUBLISH=127.0.0.1:81`, `PROXY_HTTPS_PUBLISH=127.0.0.1:444`). Così Caddy ascolta solo in HTTP su `127.0.0.1:81`, raggiungibile solo dal server stesso.
+
+L'altro proxy gestisce HTTPS e certificati per `<dominio>` e `auth.<dominio>`, e inoltra le richieste a `http://127.0.0.1:81` mantenendo l'header `Host` originale e impostando `X-Forwarded-Proto: https`. Gli indirizzi pubblici restano `https://<dominio>` e `https://auth.<dominio>`, senza porta. Il firewall resta aperto solo su 80 e 443. Esempio per nginx installato sul server:
+
+```nginx
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name <dominio> auth.<dominio>;
+    ssl_certificate     /etc/letsencrypt/live/<dominio>/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/<dominio>/privkey.pem;
+    client_max_body_size 50m;
+
+    location / {
+        proxy_pass http://127.0.0.1:81;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto https;
+    }
+}
+```
+
+Certificato: `sudo certbot --nginx -d <dominio> -d auth.<dominio>`.
+
+Se l'altro proxy gira in un container Docker, non raggiunge `127.0.0.1` del server. In quel caso la porta va pubblicata sull'IP del gateway della sua rete (`docker network inspect <rete> -f '{{(index .IPAM.Config 0).Gateway}}'`, per esempio `PROXY_HTTP_PUBLISH=172.18.0.1:81`). Se l'altro proxy è un Caddy, basta aggiungere al suo Caddyfile:
+
+```caddyfile
+<dominio>, auth.<dominio> {
+	reverse_proxy 172.18.0.1:81
+}
+```
+
+Caddy mantiene l'header `Host`, imposta `X-Forwarded-Proto` e prende da solo i certificati dei due nomi.
 
 ## Dopo il primo deploy
 
