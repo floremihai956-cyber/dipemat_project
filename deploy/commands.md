@@ -53,7 +53,7 @@ Sul server:
 
 ```bash
 # SSH consentito solo dall'IP dell'amministratore (consigliato):
-sudo SSH_ALLOW_FROM=<ip-admin> sh /tmp/prepare-host.sh
+sudo SSH_ALLOW_FROM=<ip-admin> sh /tmp/prepare-host.sh #ip-admin echo $SSH_CLIENT
 # oppure, lasciando SSH aperto a tutti:
 # sudo sh /tmp/prepare-host.sh
 ```

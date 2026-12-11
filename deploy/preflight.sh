@@ -81,7 +81,14 @@ case "$scheme" in
         *) fail "$pub deve essere legato a un indirizzo locale (es. 127.0.0.1:81 o 172.18.0.1:81), altrimenti Dipemat è raggiungibile da Internet in HTTP" ;;
       esac
     done
-    [ "$(envval TRUSTED_PROXIES)" = private_ranges ] && ok "TRUSTED_PROXIES=private_ranges" || warn "TRUSTED_PROXIES non è private_ranges: Caddy ignorerà X-Forwarded-For/Proto dell'altro proxy"
+    tp=$(envval TRUSTED_PROXIES)
+    [ -n "$tp" ] && ok "TRUSTED_PROXIES=$tp" || warn "TRUSTED_PROXIES vuoto: Caddy ignorerà X-Forwarded-For/Proto del proxy davanti (dietro edge: 172.30.0.2/32)"
+    edge_net=$(envval EDGE_NETWORK)
+    if [ -n "$edge_net" ]; then
+      if docker network inspect "$edge_net" >/dev/null 2>&1; then ok "rete del proxy comune '$edge_net' presente"
+      else fail "rete '$edge_net' mancante: docker network create --subnet 172.30.0.0/24 --ip-range 172.30.0.128/25 $edge_net"; fi
+      [ "$(envval EDGE_EXTERNAL)" = true ] || fail "con EDGE_NETWORK serve anche EDGE_EXTERNAL=true"
+    fi
     for p in 80 443; do
       if ss -ltnH "sport = :$p" 2>/dev/null | grep -q .; then ok "porta $p tenuta dall'altro proxy"; else warn "nessuno ascolta sulla porta $p: l'altro proxy è attivo?"; fi
     done ;;

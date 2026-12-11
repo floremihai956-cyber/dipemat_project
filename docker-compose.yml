@@ -202,13 +202,20 @@ services:
       DOMAIN: ${DOMAIN:?DOMAIN mancante in .env}
       SITE_SCHEME: ${SITE_SCHEME:-https}
       TRUSTED_PROXIES: ${TRUSTED_PROXIES:-127.0.0.1/32}
-    # Predefinite 80/443. Dietro un altro proxy: porte locali scelte nel .env (es. 127.0.0.1:81).
+    # Predefinite 80/443. Dietro il proxy comune (edge): solo 127.0.0.1, per le verifiche dal server.
     ports:
       - "${PROXY_HTTP_PUBLISH:-80}:80"
       - "${PROXY_HTTPS_PUBLISH:-443}:443"
       - "${PROXY_HTTPS_PUBLISH:-443}:443/udp"
+    networks:
+      default:
+      edge:
+        # Nome con cui il proxy comune raggiunge Dipemat (reverse_proxy dipemat-proxy:80).
+        aliases: [dipemat-proxy]
     volumes:
-      - ./docker/proxy/Caddyfile:/etc/caddy/Caddyfile:ro
+      # Cartella intera, non il singolo file: il deploy sostituisce il Caddyfile, e un file montato da solo
+      # resterebbe la versione vecchia nel container. deploy.sh ricarica la configurazione dopo l'avvio.
+      - ./docker/proxy:/etc/caddy:ro
       - caddy_data:/data
       - caddy_config:/config
     depends_on:
@@ -297,6 +304,14 @@ secrets:
     file: ./docker/secrets/zitadel_config.yaml
   zitadel_steps:
     file: ./docker/secrets/zitadel_steps.yaml
+
+networks:
+  # Rete del proxy comune del server (progetto edge), creata una volta con:
+  #   docker network create --subnet 172.30.0.0/24 --ip-range 172.30.0.128/25 edge
+  # Senza EDGE_NETWORK nel .env è una rete locale di Dipemat, che non collega nulla.
+  edge:
+    name: ${EDGE_NETWORK:-dipemat_edge_local}
+    external: ${EDGE_EXTERNAL:-false}
 
 volumes:
   pgdata:

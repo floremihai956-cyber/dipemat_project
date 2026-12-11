@@ -41,6 +41,10 @@ if ! $COMPOSE up -d --wait --wait-timeout 600; then
   exit 1
 fi
 
+# Il container del proxy non viene ricreato se cambia solo il Caddyfile: ricarica la configurazione.
+echo "### Ricarica del Caddyfile"
+$COMPOSE exec -T proxy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile
+
 $COMPOSE ps
 echo
 echo "Deploy completato: https://$domain (identità: https://auth.$domain)"

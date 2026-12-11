@@ -2,13 +2,15 @@
 #
 # Due modalità, scelte dal .env (deploy/env.production.example):
 #   - diretta (predefinita): SITE_SCHEME=https, Caddy su 80/443 e certificati Let's Encrypt automatici;
-#   - dietro un altro proxy: SITE_SCHEME=http, Caddy solo in HTTP su una porta locale. HTTPS e certificati
-#     li gestisce il proxy che tiene già 80/443 sul server (deploy/README.md, "Dietro un altro proxy").
+#   - dietro il proxy comune del server (edge): SITE_SCHEME=http, Caddy solo in HTTP sulla rete Docker "edge".
+#     HTTPS e certificati li gestisce edge (deploy/README.md, "Dietro il proxy comune").
 {
 	servers {
-		# Solo dietro un altro proxy (TRUSTED_PROXIES=private_ranges): tiene X-Forwarded-For e
-		# X-Forwarded-Proto di quel proxy. Nella modalità diretta non si fida di nessuno.
+		# Dietro edge: TRUSTED_PROXIES=172.30.0.2/32 (solo edge). Tiene X-Forwarded-For e X-Forwarded-Proto
+		# di edge. Nella modalità diretta non si fida di nessuno.
 		trusted_proxies static {$TRUSTED_PROXIES:127.0.0.1/32}
+		# h2c: edge inoltra auth.<dominio> in HTTP/2 in chiaro (console e API gRPC di Zitadel).
+		protocols h1 h2 h2c h3
 	}
 }
 
