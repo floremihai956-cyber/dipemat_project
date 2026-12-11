@@ -2,7 +2,8 @@
 
 Sequenza da copiare, in ordine. Spiegazioni e controlli in [`README.md`](README.md).
 Server: `ubuntu@139.99.41.69`.
-Sostituire i segnaposto: `<dominio>` (senza `https://`), `<ip-admin>` (IP pubblico da cui si amministra), `<versione>` e `<commit>` (nome del pacchetto creato al passo 1).
+Dominio (provvisorio, su sslip.io): `test-dipemat-segreteria.139-99-41-69.sslip.io`; identità su `auth.test-dipemat-segreteria.139-99-41-69.sslip.io`.
+Sostituire i segnaposto: `<dominio>` (il dominio qui sopra, senza `https://`), `<ip-admin>` (IP pubblico da cui si amministra), `<versione>` e `<commit>` (nome del pacchetto creato al passo 1).
 
 **Dove si lanciano:** i blocchi `powershell` sul PC, in PowerShell; i blocchi `bash` sul server, dentro la sessione SSH.
 
@@ -17,7 +18,7 @@ $bash = "C:\Program Files\Git\bin\bash.exe"
 
 ## 0. DNS (pannello del dominio)
 
-Due record A verso il server. Il dominio va deciso prima del primo avvio: entra nella configurazione di Zitadel.
+Con il dominio provvisorio su sslip.io **non serve alcun record**: il nome contiene già l'IP del server, basta la verifica qui sotto. I record A servono solo con un dominio vero (meglio deciderlo prima del primo avvio: entra nella configurazione di Zitadel).
 
 ```
 <dominio>        A   139.99.41.69
@@ -70,7 +71,7 @@ ls                               # backend  deploy  docker  docker-compose.yml  
 ```bash
 cd /opt/dipemat
 sudo cp deploy/env.production.example .env
-sudo nano .env                   # impostare DOMAIN=<dominio>
+sudo nano .env                   # controllare DOMAIN=test-dipemat-segreteria.139-99-41-69.sslip.io
 
 sudo sh docker/secrets/generate-secrets.sh
 
